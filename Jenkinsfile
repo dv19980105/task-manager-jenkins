@@ -8,7 +8,7 @@ pipeline {
         GHCR_IMAGE = 'ghcr.io/dv19980105/task-manager'
         EKS_CLUSTER = 'task-manager-cluster'
         K8S_NAMESPACE = 'task-manager'
-        S3_BUCKET = 'YOUR_S3_BUCKET'
+        S3_BUCKET = 'task-manager-helm-charts-035750120788'
     }
 
     stages {
