@@ -1,9 +1,11 @@
+
 pipeline {
     agent any
 
     environment {
-        AWS_REGION = 'us-east-1'
-        ECR_REPOSITORY = 'task-manager'
+        AWS_REGION = 'ap-southeast-2'
+        GHCR_USERNAME = 'dv19980105'
+        GHCR_IMAGE = 'ghcr.io/dv19980105/task-manager'
         EKS_CLUSTER = 'task-manager-cluster'
         K8S_NAMESPACE = 'task-manager'
         S3_BUCKET = 'YOUR_S3_BUCKET'
@@ -30,19 +32,26 @@ pipeline {
             }
         }
 
-        stage('Push to ECR') {
+        stage('Push to GHCR') {
             steps {
-                sh '''
-                ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-                ECR_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY
-                echo "ECR Repository: $ECR_URI"
+                withCredentials([
+                    string(
+                        credentialsId: 'ghcr-token',
+                        variable: 'GHCR_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                    echo "$GHCR_TOKEN" | docker login ghcr.io \
+                      -u "$GHCR_USERNAME" --password-stdin
 
-                aws ecr get-login-password --region $AWS_REGION |
-                docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+                    docker tag task-manager:$BUILD_NUMBER \
+                      $GHCR_IMAGE:$BUILD_NUMBER
 
-                docker tag task-manager:$BUILD_NUMBER $ECR_URI:$BUILD_NUMBER
-                docker push $ECR_URI:$BUILD_NUMBER
-                '''
+                    docker push $GHCR_IMAGE:$BUILD_NUMBER
+
+                    docker logout ghcr.io
+                    '''
+                }
             }
         }
 
@@ -70,9 +79,6 @@ pipeline {
         stage('Deploy to EKS') {
             steps {
                 sh '''
-                ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-                ECR_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY
-
                 aws eks update-kubeconfig \
                   --region $AWS_REGION \
                   --name $EKS_CLUSTER
@@ -81,7 +87,7 @@ pipeline {
                   ./helm/task-manager \
                   --namespace $K8S_NAMESPACE \
                   --create-namespace \
-                  --set image.repository=$ECR_URI \
+                  --set image.repository=$GHCR_IMAGE \
                   --set image.tag=$BUILD_NUMBER
                 '''
             }
