@@ -35,6 +35,7 @@ pipeline {
                 sh '''
                 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
                 ECR_URI=$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY
+                echo "ECR Repository: $ECR_URI"
 
                 aws ecr get-login-password --region $AWS_REGION |
                 docker login --username AWS --password-stdin $ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
