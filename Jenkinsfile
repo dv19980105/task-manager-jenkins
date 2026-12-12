@@ -71,32 +71,51 @@ pipeline {
             steps {
                 sh '''
                 aws s3 cp task-manager-1.0.$BUILD_NUMBER.tgz \
-                  s3://$S3_BUCKET/task-manager/
+                  s3://$S3_BUCKET/task-manager/ \
+                  --region $AWS_REGION
                 '''
             }
         }
 
         stage('Deploy to EKS') {
             steps {
-                sh '''
-                aws eks update-kubeconfig \
-                  --region $AWS_REGION \
-                  --name $EKS_CLUSTER
+                withCredentials([
+                    string(
+                        credentialsId: 'ghcr-token',
+                        variable: 'GHCR_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                    aws eks update-kubeconfig \
+                      --region $AWS_REGION \
+                      --name $EKS_CLUSTER
 
-                helm upgrade --install task-manager \
-                  ./helm/task-manager \
-                  --namespace $K8S_NAMESPACE \
-                  --create-namespace \
-                  --set image.repository=$GHCR_IMAGE \
-                  --set image.tag=$BUILD_NUMBER
-                '''
+                    kubectl create namespace $K8S_NAMESPACE \
+                      --dry-run=client -o yaml | kubectl apply -f -
+
+                    kubectl create secret docker-registry ghcr-secret \
+                      --namespace $K8S_NAMESPACE \
+                      --docker-server=https://ghcr.io \
+                      --docker-username="$GHCR_USERNAME" \
+                      --docker-password="$GHCR_TOKEN" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+
+                    helm upgrade --install task-manager \
+                      ./helm/task-manager \
+                      --namespace $K8S_NAMESPACE \
+                      --set image.repository=$GHCR_IMAGE \
+                      --set image.tag=$BUILD_NUMBER
+                    '''
+                }
             }
         }
 
         stage('Validation') {
             steps {
-                sh 'kubectl get pods -n $K8S_NAMESPACE'
-                sh 'kubectl get services -n $K8S_NAMESPACE'
+                sh '''
+                kubectl get pods -n $K8S_NAMESPACE
+                kubectl get services -n $K8S_NAMESPACE
+                '''
             }
         }
     }
