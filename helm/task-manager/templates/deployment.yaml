@@ -1,3 +1,4 @@
+
 apiVersion: apps/v1
 kind: Deployment
 
@@ -17,6 +18,9 @@ spec:
         app: task-manager
 
     spec:
+      imagePullSecrets:
+        - name: ghcr-secret
+
       containers:
         - name: task-manager
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
